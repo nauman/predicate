@@ -8,9 +8,6 @@ ruby '>= 3.0.0'
 # Load gemspec dependencies
 gemspec
 
-# Runtime dependencies
-gem 'json' # Used for cache key generation
-
 # Development and test dependencies
 group :development, :test do
   gem 'minitest', '~> 5.0'

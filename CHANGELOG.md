@@ -6,6 +6,16 @@ workflow refuses to publish a version with no entry — see RELEASING.md.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Cache keys distinguish Ruby types in nested hashes and arrays. States with
+  opaque values such as procs bypass memoization.
+- Composed predicates retry after a dependency raises, including failures in
+  section predicates and combinator blocks.
+- Strict models expose callable section predicates through `respond_to?`,
+  `predicate?`, and `predicate_names` before the first evaluation.
+- Pin development and release builds to Ruby 4.0.10.
+
 ## [1.3.0] - 2026-11-26
 
 Versions 1.2.1 and 1.2.2 were never published; their changes ship here.

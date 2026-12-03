@@ -44,9 +44,6 @@ Gem::Specification.new do |spec|
 
   spec.require_paths = ['lib']
 
-  # Runtime dependencies
-  spec.add_dependency 'json'
-
   # Metadata
   spec.metadata = {
     'homepage_uri' => spec.homepage,

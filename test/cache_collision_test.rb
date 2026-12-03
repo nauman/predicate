@@ -247,4 +247,42 @@ class CacheCollisionTest < Minitest::Test
     assert_equal 100, @counter,
                  "Expected 100 unique cache keys, but only #{@counter} predicates were executed (collision rate: #{100 - @counter}%)"
   end
+
+  def test_symbol_and_string_keys_are_distinct_in_both_call_orders
+    core = Predicate.define(:typed, strict: true) do
+      blocked { |state| state.fetch(:blocked) }
+    end
+
+    assert core.call(:blocked, blocked: true)
+    error = assert_raises(Predicate::EvaluationError) { core.call(:blocked, 'blocked' => true) }
+    assert_kind_of KeyError, error.cause
+
+    core.clear_cache!
+    assert_raises(Predicate::EvaluationError) { core.call(:blocked, 'blocked' => true) }
+    assert core.call(:blocked, blocked: true)
+  end
+
+  def test_nested_symbol_and_string_values_and_keys_in_sections
+    core = Predicate.define(:typed) do
+      section(:access) { admin { |s| s[:roles].first[:role] == :admin } }
+    end
+
+    assert core.call_section(:access, :admin, roles: [{ role: :admin }])
+    refute core.call_section(:access, :admin, roles: [{ role: 'admin' }])
+    refute core.call_section(:access, :admin, roles: [{ 'role' => :admin }])
+  end
+
+  def test_an_opaque_state_is_evaluated_each_time
+    allowed = true
+    state = { decision: -> { allowed } }
+    core = Predicate.define(:opaque) do
+      section(:rules) { check { |s| s[:decision].call } }
+    end
+
+    assert core.call(:check, state)
+    assert core.call_section(:rules, :check, state)
+    allowed = false
+    refute core.call(:check, state)
+    refute core.call_section(:rules, :check, state)
+  end
 end

@@ -1,6 +1,21 @@
 # frozen_string_literal: true
 
+require 'digest/sha2'
+
 module Predicate
+  # Thread#[] is fiber-local. Every enclosing evaluation can detect a rescued
+  # dependency failure, including a dependency evaluated on a different core.
+  module EvaluationCache
+    def self.revision
+      Thread.current[:predicate_cache_revision].to_i
+    end
+
+    def self.skip_enclosing_writes
+      Thread.current[:predicate_cache_revision] = revision + 1
+    end
+  end
+  private_constant :EvaluationCache
+
   # Core Engine
   #
   # The central engine for managing and executing predicates.
@@ -103,7 +118,7 @@ module Predicate
       start_time = Predicate::Util.now
 
       # Create optimized cache key from predicate name + state hash
-      cache_key = create_cache_key(name, state)
+      cache_key = create_cache_key(name.to_sym, state)
 
       # Return cached result if available AND still valid (TTL check)
       if @memoized_results.key?(cache_key) && cache_valid?(cache_key)
@@ -119,20 +134,19 @@ module Predicate
       # Find and execute predicate
       predicate = find_predicate(name)
       unless predicate
+        EvaluationCache.skip_enclosing_writes
         raise UndefinedPredicate.new("Undefined predicate: #{name}", predicate_name: name) if @strict
 
         return false
       end
 
       begin
-        result = predicate.call(state)
-
-        # Store result in cache with size management
-        store_in_cache(cache_key, result)
+        result = evaluate_and_cache(predicate, state, cache_key)
 
         track_performance(name, Predicate::Util.now - start_time)
         result
       rescue StandardError => e
+        EvaluationCache.skip_enclosing_writes
         track_performance(name, Predicate::Util.now - start_time)
         raise evaluation_error(name, e) if @strict
 
@@ -165,7 +179,7 @@ module Predicate
       # Use deterministic cache key (same as regular predicates)
       combined_name = "#{section_name}_#{predicate_name}"
       # Namespaced so section :a/:b_c never shares an entry with direct :a_b_c
-      cache_key = [:section, section_name.to_sym, predicate_name.to_sym, create_cache_key(nil, state)]
+      cache_key = create_cache_key([section_name.to_sym, predicate_name.to_sym], state)
 
       # Check cache with hit/miss tracking (same as regular predicates)
       # Also check TTL validity
@@ -184,6 +198,7 @@ module Predicate
 
       predicate = section_predicates[predicate_name.to_sym]
       unless predicate
+        EvaluationCache.skip_enclosing_writes
         if @strict
           raise UndefinedPredicate.new("Undefined section predicate: #{section_name}/#{predicate_name}",
                                        predicate_name: combined_name)
@@ -193,15 +208,13 @@ module Predicate
       end
 
       begin
-        result = predicate.call(state)
-
-        # Use store_in_cache with all guardrails (size limit, LRU eviction)
-        store_in_cache(cache_key, result)
+        result = evaluate_and_cache(predicate, state, cache_key)
 
         duration = Predicate::Util.now - start_time
         track_performance(combined_name.to_sym, duration)
         result
       rescue StandardError => e
+        EvaluationCache.skip_enclosing_writes
         duration = Predicate::Util.now - start_time
         track_performance(combined_name.to_sym, duration)
         raise evaluation_error(combined_name, e) if @strict
@@ -218,7 +231,9 @@ module Predicate
     # @param name [Symbol, String] The predicate name
     # @return [Boolean] True if predicate exists
     def predicate?(name)
-      @predicates.key?(name.to_sym)
+      return @predicates.key?(name.to_sym) unless strict?
+
+      synchronize_cache { !find_predicate(name).nil? }
     end
 
     # Check if a section exists
@@ -231,7 +246,13 @@ module Predicate
     # Get all predicate names
     # @return [Array<Symbol>] Array of predicate names
     def predicate_names
-      @predicates.keys
+      return @predicates.keys unless strict?
+
+      synchronize_cache do
+        names = @predicates.keys
+        @sections.each_value { |section| names.concat({}.tap(&section).keys) }
+        names.uniq
+      end
     end
 
     # Get all section names
@@ -289,28 +310,62 @@ module Predicate
       @cache_mutex.synchronize(&block)
     end
 
-    # Create an optimized cache key from predicate name and state
-    # @param name [Symbol, String] The predicate name
-    # @param state [Hash] The state hash
-    # @return [String] The cache key
+    def evaluate_and_cache(predicate, state, cache_key)
+      EvaluationCache.skip_enclosing_writes unless cache_key
+      revision = EvaluationCache.revision
+      result = predicate.call(state)
+      store_in_cache(cache_key, result) if cache_key && revision == EvaluationCache.revision
+      result
+    end
+
+    # Hash the typed snapshot, preserving Ruby keys and values. Opaque objects
+    # and deeply nested or cyclic containers are evaluated without memoization.
     def create_cache_key(name, state)
-      # Use deterministic JSON serialization + SHA256 for collision-free keys
-      # Sort keys for consistency regardless of hash order
+      catch(:predicate_uncacheable_state) do
+        snapshot = cache_value(state, {}.compare_by_identity, 0)
+        return [name, Digest::SHA256.digest(Marshal.dump(snapshot))]
+      end
+      nil
+    rescue TypeError, ArgumentError
+      # Some native values (e.g. Time with a custom zone) cannot be dumped.
+      nil
+    end
 
-      require 'json'
-      require 'digest'
+    def cache_value(value, containers, depth)
+      throw :predicate_uncacheable_state if depth > 64
 
-      sorted_state = state.sort_by { |k, _v| k.to_s }.to_h
-      state_json = JSON.generate(sorted_state)
-      # Use first 16 chars of SHA256 hash for shorter keys
-      state_hash = Digest::SHA256.hexdigest(state_json)[0..15]
+      case value
+      when Hash
+        check_container(value, Hash, containers)
+        throw :predicate_uncacheable_state if value.default_proc || !value.default.nil? || value.compare_by_identity?
 
-      "#{name}_#{state_hash}"
-    rescue StandardError => e
-      # Fallback to original hash method if JSON fails (for non-serializable objects)
-      Rails.logger.warn "Cache key generation fallback: #{e.message}" if defined?(Rails) && Rails.respond_to?(:logger)
-      state_signature = state.sort_by { |k, _v| k.to_s }.hash
-      "#{name}_#{state_signature}"
+        pairs = value.map do |key, item|
+          [cache_value(key, containers, depth + 1), cache_value(item, containers, depth + 1)]
+        end
+        [:hash, value.frozen?, pairs.sort_by { |key, _| Marshal.dump(key) }]
+      when Array
+        check_container(value, Array, containers)
+        [:array, value.frozen?, value.map { |item| cache_value(item, containers, depth + 1) }]
+      when String, Time
+        throw :predicate_uncacheable_state unless value.instance_of?(String) || value.instance_of?(Time)
+        throw :predicate_uncacheable_state unless value.instance_variables.empty? && value.singleton_methods.empty?
+
+        [value.frozen?, value]
+      when Symbol, Integer, Float, TrueClass, FalseClass, NilClass
+        value
+      else
+        throw :predicate_uncacheable_state
+      end
+    end
+
+    # Only plain value trees can be canonicalized. A repeated container may
+    # carry identity semantics and revisiting it can expand a shared graph.
+    def check_container(value, type, containers)
+      throw :predicate_uncacheable_state unless value.instance_of?(type)
+      throw :predicate_uncacheable_state unless value.instance_variables.empty? && value.singleton_methods.empty?
+      throw :predicate_uncacheable_state if containers.key?(value)
+
+      containers[value] = true
     end
 
     # Store result in cache with size management
