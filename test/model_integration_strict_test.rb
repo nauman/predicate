@@ -90,4 +90,15 @@ class ModelIntegrationStrictTest < Minitest::Test
     model = build_model(strict: true).new(working_days: 12)
     assert_raises(NoMethodError) { model.unknown_method }
   end
+
+  def test_reflection_finds_strict_section_predicates_before_first_call
+    klass = build_model(strict: true)
+    model = klass.new(working_days: 12)
+    assert_respond_to model, :needs_hr?
+    assert model.predicate?(:needs_hr)
+    assert_includes model.predicate_names, :needs_hr
+    assert_empty klass.predicate_instance.performance_stats
+    assert model.method(:needs_hr?).call
+    refute_respond_to model, :missing?
+  end
 end

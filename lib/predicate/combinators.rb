@@ -79,6 +79,7 @@ module Predicate
           raise ArgumentError, "Invalid predicate type: #{predicate.class}"
         end
       rescue StandardError => e
+        EvaluationCache.skip_enclosing_writes
         # Strict mode: a failure must not read as false (and so as true once negated)
         raise if @core.respond_to?(:strict?) && @core.strict?
 
@@ -93,6 +94,7 @@ module Predicate
       def execute_predicate(predicate, state)
         predicate.call(state)
       rescue StandardError => e
+        EvaluationCache.skip_enclosing_writes
         # Strict mode: a failure must not read as false (and so as true once negated)
         raise if @core.respond_to?(:strict?) && @core.strict?
 

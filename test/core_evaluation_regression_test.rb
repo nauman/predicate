@@ -70,4 +70,86 @@ class CoreEvaluationRegressionTest < Minitest::Test
     core.add_predicate(:value) { |s| s[:value] }
     assert_equal 42, core.call(:value, { value: 42 })
   end
+
+  def test_transient_failure_retries_all_enclosing_predicates
+    attempts = 0
+    outer_calls = 0
+    core = Predicate.define(:retry) do
+      blocked do
+        attempts += 1
+        raise 'temporary' if attempts == 1
+        true
+      end
+      eligible { |s| not_predicate(:blocked).call(s) }
+      section(:checks) do
+        allowed do |s|
+          outer_calls += 1
+          eligible(s)
+        end
+      end
+    end
+
+    assert core.call_section(:checks, :allowed, {})
+    assert core.call(:blocked, {})
+    refute core.call_section(:checks, :allowed, {})
+    refute core.call_section(:checks, :allowed, {})
+    assert_equal 2, attempts
+    assert_equal 2, outer_calls
+  end
+
+  def test_combinator_proc_failure_is_retried
+    attempts = 0
+    core = Predicate.define(:retry) do
+      blocked do |state|
+        none_of(lambda do |_|
+          attempts += 1
+          raise 'temporary' if attempts == 1
+          true
+        end).call(state)
+      end
+    end
+
+    assert core.call(:blocked, {})
+    refute core.call(:blocked, {})
+    refute core.call(:blocked, {})
+    assert_equal 2, attempts
+  end
+
+  def test_a_section_failure_on_another_core_retries_the_parent
+    attempts = 0
+    dependency = Predicate.define(:dependency) do
+      section(:checks) do
+        allowed do
+          attempts += 1
+          raise 'temporary' if attempts == 1
+          true
+        end
+      end
+    end
+    parent = Predicate.define(:parent) { eligible { |s| dependency.call_section(:checks, :allowed, s) } }
+
+    refute parent.call(:eligible, {})
+    assert parent.call(:eligible, {})
+    assert_equal 2, attempts
+  end
+
+  def test_a_failure_in_another_fiber_does_not_disable_caching
+    calls = 0
+    core = Predicate.define(:isolation) do
+      broken { raise 'temporary' }
+      paused do
+        calls += 1
+        Fiber.yield
+        true
+      end
+    end
+
+    evaluation = Fiber.new { core.call(:paused, {}) }
+    evaluation.resume
+    refute core.call(:broken, {})
+    assert evaluation.resume
+    assert_equal 1, core.cache_stats[:cached_results]
+    assert core.call(:paused, {})
+    assert_equal 1, calls
+  end
 end

@@ -118,7 +118,7 @@ module Predicate
       # @param message [String] Custom assertion message
       def assert_predicate_cached(predicate, name, state, message = nil)
         # Use the same cache key generation logic as Core
-        cache_key = generate_cache_key(name, state)
+        cache_key = predicate.send(:create_cache_key, name, state)
         assert predicate.instance_variable_get(:@memoized_results).key?(cache_key),
                message || "Expected predicate #{name} to be cached for state #{state}"
       end
@@ -130,25 +130,9 @@ module Predicate
       # @param message [String] Custom assertion message
       def assert_predicate_not_cached(predicate, name, state, message = nil)
         # Use the same cache key generation logic as Core
-        cache_key = generate_cache_key(name, state)
+        cache_key = predicate.send(:create_cache_key, name, state)
         refute predicate.instance_variable_get(:@memoized_results).key?(cache_key),
                message || "Expected predicate #{name} to not be cached for state #{state}"
-      end
-
-      # Generate cache key using same logic as Predicate::Core
-      # @param name [Symbol] The predicate name
-      # @param state [Hash] The state hash
-      # @return [String] The cache key
-      def generate_cache_key(name, state)
-        require 'json'
-        require 'digest'
-        sorted_state = state.sort_by { |k, _v| k.to_s }.to_h
-        state_json = JSON.generate(sorted_state)
-        state_hash = Digest::SHA256.hexdigest(state_json)[0..15]
-        "#{name}_#{state_hash}"
-      rescue StandardError
-        state_signature = state.sort_by { |k, _v| k.to_s }.hash
-        "#{name}_#{state_signature}"
       end
 
       # Assert that performance stats exist for a predicate

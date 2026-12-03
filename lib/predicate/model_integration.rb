@@ -255,15 +255,7 @@ module Predicate
         if predicates_loaded? && predicate?(predicate_name)
           call_predicate(predicate_name)
         elsif predicates_loaded? && predicate_instance.strict?
-          # Strict mode: let the core answer (it also finds section predicates).
-          # A name the core does not know is an ordinary missing method, not false.
-          begin
-            call_predicate(predicate_name)
-          rescue UndefinedPredicate => e
-            raise unless e.predicate_name.to_s == predicate_name.to_s
-
-            super
-          end
+          super
         else
           # Predicate doesn't exist or not loaded, return false for predicate methods
           false
@@ -282,11 +274,7 @@ module Predicate
       # Check if this looks like a predicate method
       if method_name.to_s.end_with?('?')
         predicate_name = method_name.to_s.chomp('?').to_sym
-        # Only return true if predicates are loaded AND the predicate exists
-        return predicate?(predicate_name) if predicates_loaded?
-
-        return false
-
+        return true if predicate?(predicate_name)
       end
 
       super
