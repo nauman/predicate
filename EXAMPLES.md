@@ -116,8 +116,8 @@ Predicate.define(:assessment) do
   end
 
   section :content do
-    has_title { |s| present?(s[:title]) }
-    has_description { |s| present?(s[:description]) }
+    has_title { |s| is_present?(s[:title]) }
+    has_description { |s| is_present?(s[:description]) }
 
     content_complete { |s| has_title(s) && has_description(s) }
   end
@@ -249,9 +249,9 @@ Build complex logic with boolean operators:
 
 ```ruby
 Predicate.define(:content) do
-  has_title { |s| present?(s[:title]) }
-  has_description { |s| present?(s[:description]) }
-  has_media { |s| present?(s[:media_ids]) }
+  has_title { |s| is_present?(s[:title]) }
+  has_description { |s| is_present?(s[:description]) }
+  has_media { |s| is_present?(s[:media_ids]) }
   is_draft { |s| s[:status] == 'draft' }
 
   # AND - All must be true
@@ -446,7 +446,7 @@ Predicate.define(:user) do
   has_display_name { |state|
     when_blank(:display_name, default: true) { |s|
       # If display_name is blank, fall back to checking first_name
-      present?(s[:first_name])
+      is_present?(s[:first_name])
     }.call(state)
   }
 
@@ -521,8 +521,8 @@ Use readable helper methods for common checks:
 
 ```ruby
 Predicate.define(:validation) do
-  check_name { |s| present?(s[:name]) }  # Not nil, not empty, not whitespace
-  check_empty { |s| blank?(s[:description]) }  # nil, empty, or whitespace
+  check_name { |s| is_present?(s[:name]) }  # Not nil, not empty, not whitespace
+  check_empty { |s| is_blank?(s[:description]) }  # nil, empty, or whitespace
 end
 ```
 
@@ -777,7 +777,7 @@ predicates.call(:is_zero_balance, state4)  # => true
 ```
 
 **Complete Helper List:**
-- `present?(value)`, `blank?(value)`
+- `is_present?(value)`, `is_blank?(value)`
 - `not?(value)`, `truthy?(value)`, `falsy?(value)`
 - `positive?(value)`, `negative?(value)`, `zero?(value)`
 - `has_elements?(value)`, `has_keys?(value)`
@@ -808,7 +808,7 @@ end
 
 # app/predicates/assessment_predicate.rb
 Predicate.define(:assessment) do
-  has_title { |s| present?(s[:title]) }
+  has_title { |s| is_present?(s[:title]) }
   has_media { |s| s[:media_attachment_ids].any? }
 
   wizard_complete { |s| has_title(s) && has_media(s) }
@@ -879,13 +879,13 @@ content = Predicate::ModelIntegration::PredicateFileGenerator.generate_for_model
 # Example generated content:
 # Predicate.define(:assessment) do
 #   # Predicate for title field
-#   has_title { |s| present?(s[:title]) }
+#   has_title { |s| is_present?(s[:title]) }
 #
 #   # Predicate for description field
-#   has_description { |s| present?(s[:description]) }
+#   has_description { |s| is_present?(s[:description]) }
 #
 #   # Predicate for media_attachments association
-#   has_media_attachments { |s| present?(s[:media_attachments]) }
+#   has_media_attachments { |s| is_present?(s[:media_attachments]) }
 #
 #   # Add custom predicates below:
 #   # wizard_complete { |s| has_title(s) && has_description(s) }
@@ -1497,13 +1497,13 @@ Reload predicates without restarting server:
 ```ruby
 # app/predicates/assessment_predicate.rb (before)
 Predicate.define(:assessment) do
-  has_title { |s| present?(s[:title]) }
+  has_title { |s| is_present?(s[:title]) }
 end
 
 # Edit file to add new predicate
 Predicate.define(:assessment) do
-  has_title { |s| present?(s[:title]) }
-  has_description { |s| present?(s[:description]) }  # New!
+  has_title { |s| is_present?(s[:title]) }
+  has_description { |s| is_present?(s[:description]) }  # New!
 end
 ```
 
@@ -1559,20 +1559,20 @@ Share predicates across multiple entities:
 Predicate.define(:base_validations) do
   has_audit_fields { |s|
     all_of(
-      -> { present?(s[:created_at]) },
-      -> { present?(s[:updated_at]) },
-      -> { present?(s[:created_by_id]) }
+      -> { is_present?(s[:created_at]) },
+      -> { is_present?(s[:updated_at]) },
+      -> { is_present?(s[:created_by_id]) }
     ).call(s)
   }
 
   has_required_timestamps { |s|
-    present?(s[:created_at]) && present?(s[:updated_at])
+    is_present?(s[:created_at]) && is_present?(s[:updated_at])
   }
 end
 
 # Reuse in User entity
 Predicate.define(:user) do
-  has_email { |s| present?(s[:email]) }
+  has_email { |s| is_present?(s[:email]) }
 
   # Call predicates from another entity
   audit_complete { |s|
@@ -1582,7 +1582,7 @@ end
 
 # Reuse in Post entity
 Predicate.define(:post) do
-  has_title { |s| present?(s[:title]) }
+  has_title { |s| is_present?(s[:title]) }
 
   # Same base validation
   audit_complete { |s|
@@ -1654,9 +1654,9 @@ Validate external API responses before processing:
 ```ruby
 Predicate.define(:api_response) do
   # Structure validation
-  has_status_code { |response| present?(response[:status]) }
-  has_data_payload { |response| present?(response[:data]) }
-  has_metadata { |response| present?(response[:meta]) }
+  has_status_code { |response| is_present?(response[:status]) }
+  has_data_payload { |response| is_present?(response[:data]) }
+  has_metadata { |response| is_present?(response[:meta]) }
 
   # Success criteria
   is_successful { |response|
@@ -1677,7 +1677,7 @@ Predicate.define(:api_response) do
   # Pagination
   has_pagination { |response|
     meta = response[:meta]
-    meta && present?(meta[:page]) && present?(meta[:total_pages])
+    meta && is_present?(meta[:page]) && is_present?(meta[:total_pages])
   }
 
   has_next_page { |response|
@@ -1895,10 +1895,10 @@ Validate data quality for imports and batch processing:
 Predicate.define(:data_quality) do
   # Required fields
   section :required_fields do
-    has_id { |record| present?(record[:id]) }
-    has_name { |record| present?(record[:name]) }
-    has_email { |record| present?(record[:email]) }
-    has_created_at { |record| present?(record[:created_at]) }
+    has_id { |record| is_present?(record[:id]) }
+    has_name { |record| is_present?(record[:name]) }
+    has_email { |record| is_present?(record[:email]) }
+    has_created_at { |record| is_present?(record[:created_at]) }
 
     all_required_fields_present { |record|
       all_of(:has_id, :has_name, :has_email, :has_created_at).call(record)
@@ -1909,12 +1909,12 @@ Predicate.define(:data_quality) do
   section :format do
     valid_email_format { |record|
       email = record[:email]
-      present?(email) && matches?(email, /\A[\w+\-.]+@[a-z\d\-]+(\.[a-z\d\-]+)*\.[a-z]+\z/i)
+      is_present?(email) && matches?(email, /\A[\w+\-.]+@[a-z\d\-]+(\.[a-z\d\-]+)*\.[a-z]+\z/i)
     }
 
     valid_phone_format { |record|
       phone = record[:phone]
-      blank?(phone) || matches?(phone, /\A\d{10}\z/)
+      is_blank?(phone) || matches?(phone, /\A\d{10}\z/)
     }
 
     valid_date_format { |record|
@@ -1927,12 +1927,12 @@ Predicate.define(:data_quality) do
   section :business_rules do
     age_in_valid_range { |record|
       age = record[:age]
-      blank?(age) || (age.to_i >= 18 && age.to_i <= 100)
+      is_blank?(age) || (age.to_i >= 18 && age.to_i <= 100)
     }
 
     amount_is_positive { |record|
       amount = record[:amount]
-      blank?(amount) || amount.to_f > 0
+      is_blank?(amount) || amount.to_f > 0
     }
 
     status_is_valid { |record|
@@ -1944,12 +1944,12 @@ Predicate.define(:data_quality) do
   section :references do
     user_id_exists { |record|
       user_id = record[:user_id]
-      blank?(user_id) || User.exists?(user_id)
+      is_blank?(user_id) || User.exists?(user_id)
     }
 
     category_id_exists { |record|
       category_id = record[:category_id]
-      blank?(category_id) || Category.exists?(category_id)
+      is_blank?(category_id) || Category.exists?(category_id)
     }
   end
 
@@ -1958,7 +1958,7 @@ Predicate.define(:data_quality) do
     dates_are_consistent { |record|
       created = record[:created_at]
       updated = record[:updated_at]
-      blank?(created) || blank?(updated) || (created <= updated)
+      is_blank?(created) || is_blank?(updated) || (created <= updated)
     }
 
     quantities_match { |record|
@@ -2087,7 +2087,7 @@ Predicate.define(:batch_processing) do
     }
 
     has_required_data { |item|
-      present?(item[:data]) && item[:data].is_a?(Hash)
+      is_present?(item[:data]) && item[:data].is_a?(Hash)
     }
   end
 
@@ -2215,7 +2215,7 @@ Predicate.define(:webhook) do
   # Subscription checks
   section :subscription do
     customer_exists { |event|
-      present?(event[:customer_id])
+      is_present?(event[:customer_id])
     }
 
     customer_subscribed_to_event { |event|
@@ -2268,7 +2268,7 @@ Predicate.define(:webhook) do
 
     contains_required_data { |event|
       required_fields = %i[type timestamp data]
-      required_fields.all? { |field| present?(event[field]) }
+      required_fields.all? { |field| is_present?(event[field]) }
     }
   end
 
@@ -2423,14 +2423,14 @@ Predicate.define(:workflow) do
   # Validation checks
   wizard_complete { |s|
     all_of(
-      -> { present?(s[:title]) },
-      -> { present?(s[:description]) },
-      -> { present?(s[:author_id]) }
+      -> { is_present?(s[:title]) },
+      -> { is_present?(s[:description]) },
+      -> { is_present?(s[:author_id]) }
     ).call(s)
   }
 
-  reviewer_assigned { |s| present?(s[:reviewer_id]) }
-  review_completed { |s| present?(s[:reviewed_at]) }
+  reviewer_assigned { |s| is_present?(s[:reviewer_id]) }
+  review_completed { |s| is_present?(s[:reviewed_at]) }
 
   # Transition predicates
   section :transitions do
@@ -2787,7 +2787,7 @@ Predicate.define(:time_workflows) do
 
   # Deadline management
   section :deadlines do
-    has_deadline { |s| present?(s[:deadline]) }
+    has_deadline { |s| is_present?(s[:deadline]) }
 
     is_approaching_deadline { |s|
       deadline = s[:deadline]
@@ -2957,19 +2957,19 @@ Validate wizard-style forms step by step:
 Predicate.define(:registration_form) do
   # Step 1: Personal Information
   section :personal_info do
-    has_first_name { |s| present?(s[:first_name]) }
-    has_last_name { |s| present?(s[:last_name]) }
-    has_email { |s| present?(s[:email]) }
-    has_phone { |s| present?(s[:phone]) }
+    has_first_name { |s| is_present?(s[:first_name]) }
+    has_last_name { |s| is_present?(s[:last_name]) }
+    has_email { |s| is_present?(s[:email]) }
+    has_phone { |s| is_present?(s[:phone]) }
 
     valid_email { |s|
       email = s[:email]
-      present?(email) && matches?(email, /\A[\w+\-.]+@[a-z\d\-]+(\.[a-z\d\-]+)*\.[a-z]+\z/i)
+      is_present?(email) && matches?(email, /\A[\w+\-.]+@[a-z\d\-]+(\.[a-z\d\-]+)*\.[a-z]+\z/i)
     }
 
     valid_phone { |s|
       phone = s[:phone]
-      present?(phone) && matches?(phone, /\A\d{10}\z/)
+      is_present?(phone) && matches?(phone, /\A\d{10}\z/)
     }
 
     step_1_complete { |s|
@@ -2986,14 +2986,14 @@ Predicate.define(:registration_form) do
 
   # Step 2: Address
   section :address_info do
-    has_street { |s| present?(s[:street_address]) }
-    has_city { |s| present?(s[:city]) }
-    has_state { |s| present?(s[:state]) }
-    has_zip { |s| present?(s[:zip_code]) }
+    has_street { |s| is_present?(s[:street_address]) }
+    has_city { |s| is_present?(s[:city]) }
+    has_state { |s| is_present?(s[:state]) }
+    has_zip { |s| is_present?(s[:zip_code]) }
 
     valid_zip { |s|
       zip = s[:zip_code]
-      present?(zip) && matches?(zip, /\A\d{5}(-\d{4})?\z/)
+      is_present?(zip) && matches?(zip, /\A\d{5}(-\d{4})?\z/)
     }
 
     step_2_complete { |s|
@@ -3009,11 +3009,11 @@ Predicate.define(:registration_form) do
 
   # Step 3: Payment
   section :payment_info do
-    has_payment_method { |s| present?(s[:payment_method]) }
+    has_payment_method { |s| is_present?(s[:payment_method]) }
     has_card_details { |s|
-      present?(s[:card_number]) &&
-        present?(s[:expiry_date]) &&
-        present?(s[:cvv])
+      is_present?(s[:card_number]) &&
+        is_present?(s[:expiry_date]) &&
+        is_present?(s[:cvv])
     }
 
     valid_card_number { |s|
@@ -3358,7 +3358,7 @@ Predicate.define(:post) do
   is_featured { |s| s[:featured] == true }
 
   has_required_content { |s|
-    present?(s[:title]) && present?(s[:body])
+    is_present?(s[:title]) && is_present?(s[:body])
   }
 
   is_future_scheduled { |s|
@@ -3833,7 +3833,7 @@ Predicate.define(:registration_form) do
   }
 
   age_valid { |s|
-    present?(s[:age]) && s[:age].to_i >= 18
+    is_present?(s[:age]) && s[:age].to_i >= 18
   }
 
   terms_accepted { |s|
@@ -4000,9 +4000,9 @@ Predicate.define(:email_queue, cache_ttl: 1.minute) do
   end
 
   section :content do
-    has_recipient { |s| present?(s[:recipient_email]) }
-    has_subject { |s| present?(s[:subject]) }
-    has_body { |s| present?(s[:body]) }
+    has_recipient { |s| is_present?(s[:recipient_email]) }
+    has_subject { |s| is_present?(s[:subject]) }
+    has_body { |s| is_present?(s[:body]) }
     content_complete { |s|
       all_of(:has_recipient, :has_subject, :has_body).call(s)
     }

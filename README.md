@@ -93,8 +93,8 @@ The gem will automatically integrate with Rails via Railtie if Rails is detected
 
 ```ruby
 Predicate.define(:assessment) do
-  has_media { |s| present?(s[:media_attachment_ids]) }
-  has_title { |s| present?(s[:title]) }
+  has_media { |s| is_present?(s[:media_attachment_ids]) }
+  has_title { |s| is_present?(s[:title]) }
   wizard_complete { |s| has_media(s) && has_title(s) }
 end
 ```
@@ -195,8 +195,8 @@ Predicate.for(:assessment).call(:wizard_complete, state)
 ```ruby
 Predicate.define(:product) do
   # Simple presence checks
-  has_name { |s| present?(s[:name]) }
-  has_price { |s| present?(s[:price]) }
+  has_name { |s| is_present?(s[:name]) }
+  has_price { |s| is_present?(s[:price]) }
 
   # Numeric comparisons
   in_stock { |s| s[:quantity] > 0 }
@@ -212,7 +212,7 @@ end
 ```ruby
 Predicate.define(:sale) do
   section :validation do
-    has_customer { |s| present?(s[:customer_id]) }
+    has_customer { |s| is_present?(s[:customer_id]) }
     has_items { |s| s[:line_items]&.any? }
     ready_to_invoice { |s| has_customer(s) && has_items(s) }
   end
@@ -307,8 +307,8 @@ The library provides 27 English-like helper methods for common checks:
 ```ruby
 Predicate.define(:user) do
   # Presence/Blank checks
-  has_email { |s| present?(s[:email]) }
-  no_email { |s| blank?(s[:email]) }
+  has_email { |s| is_present?(s[:email]) }
+  no_email { |s| is_blank?(s[:email]) }
 
   # Boolean helpers
   is_enabled { |s| truthy?(s[:enabled]) }
@@ -352,7 +352,7 @@ end
 ```
 
 **Complete Helper List:**
-- **Presence**: `present?(value)`, `blank?(value)`
+- **Presence**: `is_present?(value)`, `is_blank?(value)`
 - **Boolean**: `not?(value)`, `truthy?(value)`, `falsy?(value)`
 - **Math**: `positive?(value)`, `negative?(value)`, `zero?(value)`
 - **Collections**: `has_elements?(value)`, `has_keys?(value)`
@@ -419,9 +419,9 @@ end
 
 # In app/predicates/assessment_predicates.rb
 Predicate.define(:assessment) do
-  has_media { |s| present?(s[:media_attachment_ids]) }
-  has_title { |s| present?(s[:title]) && s[:title].length >= 3 }
-  has_description { |s| present?(s[:description]) && s[:description].length >= 10 }
+  has_media { |s| is_present?(s[:media_attachment_ids]) }
+  has_title { |s| is_present?(s[:title]) && s[:title].length >= 3 }
+  has_description { |s| is_present?(s[:description]) && s[:description].length >= 10 }
 
   content_complete { |s| has_title(s) && has_description(s) }
   wizard_complete { |s| has_media(s) && content_complete(s) }
@@ -642,8 +642,8 @@ Coverage: **84.62%** (121 out of 143 items documented)
 
 ```ruby
 Predicate.define(:onboarding) do
-  step1_complete { |user| present?(user[:email]) && present?(user[:name]) }
-  step2_complete { |user| present?(user[:company]) }
+  step1_complete { |user| is_present?(user[:email]) && is_present?(user[:name]) }
+  step2_complete { |user| is_present?(user[:company]) }
   step3_complete { |user| user[:preferences]&.any? }
 
   can_proceed_to_step2 { |user| step1_complete(user) }
@@ -673,8 +673,8 @@ end
 ```ruby
 Predicate.define(:order) do
   has_items { |order| order[:items]&.any? }
-  has_shipping { |order| present?(order[:shipping_address]) }
-  has_payment { |order| present?(order[:payment_method_id]) }
+  has_shipping { |order| is_present?(order[:shipping_address]) }
+  has_payment { |order| is_present?(order[:payment_method_id]) }
   above_minimum { |order| order[:total] >= 10.00 }
 
   can_checkout { |order|
