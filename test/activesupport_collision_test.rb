@@ -25,6 +25,19 @@ class ActiveSupportCollisionTest < Minitest::Test
   # is_present? returns true for present values
   # ============================================================================
 
+  def test_quick_start_combines_presence_checks
+    predicates = Predicate.define(:assessment) do
+      has_media { |s| is_present?(s[:media_attachment_ids]) }
+      has_title { |s| is_present?(s[:title]) }
+      wizard_complete { |s| has_media(s) && has_title(s) }
+    end
+
+    state = { media_attachment_ids: [1, 2], title: 'Test' }
+    assert predicates.call(:wizard_complete, state)
+    refute predicates.call(:wizard_complete, state.merge(title: ''))
+    refute predicates.call(:wizard_complete, state.merge(media_attachment_ids: []))
+  end
+
   def test_is_present_with_non_empty_string
     assert @core.is_present?('hello'), 'Non-empty string should be present'
   end
